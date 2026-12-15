@@ -1,0 +1,44 @@
+{
+  "name": "@vasilvestre/opencode-plugin-kit",
+  "version": "0.1.0",
+  "description": "Shared logger and log target helpers for the vasilvestre OpenCode plugins.",
+  "license": "MIT",
+  "author": {
+    "name": "vasilvestre",
+    "url": "https://github.com/vasilvestre"
+  },
+  "type": "module",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test index.test.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vasilvestre/opencode-plugin-kit.git"
+  },
+  "homepage": "https://github.com/vasilvestre/opencode-plugin-kit#readme",
+  "bugs": {
+    "url": "https://github.com/vasilvestre/opencode-plugin-kit/issues"
+  },
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "plugin"
+  ]
+}

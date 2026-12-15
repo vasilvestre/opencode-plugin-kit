@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # The rewrite checks its flags against rg --help, so the runner needs rg.
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ripgrep
+      - run: rg --version
+      - run: npm test
