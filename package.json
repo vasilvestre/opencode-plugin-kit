@@ -1,6 +1,6 @@
 {
   "name": "@vasilvestre/opencode-plugin-kit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Shared logger and log target helpers for the vasilvestre OpenCode plugins.",
   "license": "MIT",
   "author": {
