@@ -3,13 +3,13 @@
 ## What this repo ships
 
 One npm package, `@vasilvestre/opencode-plugin-kit`: the shared JSONL metrics
-logger for the `vasilvestre/opencode-*` plugins.
+logger and the per-session rollout for the `vasilvestre/opencode-*` plugins.
 
 ## Layout
 
 | File | Role |
 | --- | --- |
-| `index.js` | `resolveLogTarget`, `makeLogger`, `DEFAULT_LOG_FILE` |
+| `index.js` | `resolveLogTarget`, `makeLogger`, `DEFAULT_LOG_FILE`, `makeRollout`, `inRollout` |
 | `index.d.ts` | Types for TypeScript plugins (hashline-edit) |
 | `index.test.mjs` | The whole test suite, `node --test` |
 

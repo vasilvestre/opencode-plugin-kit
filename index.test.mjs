@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 
-import { DEFAULT_LOG_FILE, makeLogger, resolveLogTarget } from './index.js'
+import { DEFAULT_LOG_FILE, inRollout, makeLogger, makeRollout, resolveLogTarget } from './index.js'
 
 test('resolveLogTarget selects the shared file for true and "1"', () => {
   assert.equal(resolveLogTarget(true), DEFAULT_LOG_FILE)
@@ -94,4 +94,59 @@ test('a write failure after the first event never throws', () => {
   rmSync(file)
   mkdirSync(file)
   assert.doesNotThrow(() => log('still-broken'))
+})
+
+const sessions = (table) => ({ get: async ({ sessionID }) => table[sessionID] })
+
+test('inRollout is stable, respects its bounds and splits near the percentage', () => {
+  const ids = Array.from({ length: 4000 }, (_, i) => `ses_${i}`)
+  assert.equal(ids.some((id) => inRollout('a', id, 0)), false)
+  assert.equal(ids.every((id) => inRollout('a', id, 100)), true)
+  assert.equal(inRollout('a', 'ses_1', 50), inRollout('a', 'ses_1', 50))
+  const share = ids.filter((id) => inRollout('a', id, 30)).length / ids.length
+  assert.ok(share > 0.27 && share < 0.33, `share ${share}`)
+})
+
+test('two plugins split the same sessions independently', () => {
+  const ids = Array.from({ length: 4000 }, (_, i) => `ses_${i}`)
+  const same = ids.filter((id) => inRollout('a', id, 50) === inRollout('b', id, 50)).length / ids.length
+  assert.ok(same > 0.46 && same < 0.54, `same ${same}`)
+})
+
+test('a plugin without a rollout is always on and logs nothing', async () => {
+  const events = []
+  const isOn = makeRollout('a', { options: {} }, (...event) => events.push(event))
+  assert.equal(await isOn('ses_1'), true)
+  assert.deepEqual(events, [])
+})
+
+test('an invalid rollout leaves the plugin on', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  const isOn = makeRollout('a', { options: { rollout: '50%' } })
+  assert.equal(await isOn('ses_1'), true)
+  assert.equal(warn.mock.callCount(), 1)
+})
+
+test('subagents and forks join the group of the session they come from', async () => {
+  const table = { root: {}, child: { parentID: 'root' }, grandchild: { parentID: 'child' }, fork: { fork: { sessionID: 'root' } } }
+  const events = []
+  const isOn = makeRollout('a', { options: { rollout: 50 }, session: sessions(table) }, (event, fields) => events.push(fields))
+  const expected = inRollout('a', 'root', 50)
+  for (const id of Object.keys(table)) assert.equal(await isOn(id), expected)
+  assert.deepEqual(events.map((e) => e.root), ['root', 'root', 'root', 'root'])
+})
+
+test('the group is logged once per session', async () => {
+  const events = []
+  const isOn = makeRollout('a', { options: { rollout: 100 }, session: sessions({ ses_1: {} }) }, (event, fields) => events.push([event, fields]))
+  await Promise.all([isOn('ses_1'), isOn('ses_1')])
+  assert.deepEqual(events, [['rollout', { sessionID: 'ses_1', root: 'ses_1', on: true, percent: 100 }]])
+})
+
+test('a failed session lookup still draws, and marks the session as unusable', async () => {
+  const events = []
+  const session = { get: async () => { throw new Error('gone') } }
+  const isOn = makeRollout('a', { options: { rollout: 50 }, session }, (event, fields) => events.push(fields))
+  assert.equal(await isOn('ses_1'), inRollout('a', 'ses_1', 50))
+  assert.equal(events[0].root, null)
 })

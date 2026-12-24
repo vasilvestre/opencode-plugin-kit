@@ -2,6 +2,7 @@
 // Every plugin that logs uses the same JSONL shape, so one reader
 // (`measure.mjs` in not-oh-my-opencode) can aggregate all of them.
 
+import { createHash } from 'node:crypto'
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -36,5 +37,63 @@ export function makeLogger(plugin, options) {
     } catch {
       // Logging is opt-in and must never break a hook or a tool call.
     }
+  }
+}
+
+// The share of a rollout, in percent. null means "no rollout": always on.
+export function resolveRollout(value) {
+  if (value === undefined || value === null) return null
+  if (typeof value === 'number' && value >= 0 && value <= 100) return value
+  console.warn(`opencode-plugin-kit: rollout must be a number from 0 to 100, got ${JSON.stringify(value)}: ignored`)
+  return null
+}
+
+// Same plugin and session, same answer: on every machine, after every restart.
+// The plugin name is part of the hash so two rollouts split independently.
+export function inRollout(plugin, sessionID, percent) {
+  const draw = createHash('sha256').update(`${plugin}:${sessionID}`).digest().readUInt32BE(0) / 2 ** 32
+  return draw * 100 < percent
+}
+
+// A subagent works for its parent and a fork carries its history, so both
+// belong to the group of the session they come from.
+async function rootSession(ctx, sessionID) {
+  let id = sessionID
+  for (const seen = new Set(); !seen.has(id); ) {
+    seen.add(id)
+    const session = await ctx.session.get({ sessionID: id })
+    const info = session?.data ?? session
+    const parent = info?.parentID ?? info?.fork?.sessionID ?? info?.metadata?.parentSessionID
+    if (typeof parent !== 'string') break
+    id = parent
+  }
+  return id
+}
+
+// Opt-in A/B test: `options.rollout` is the percentage of sessions that get the
+// plugin. Returns isOn(sessionID), which the plugin asks in each of its hooks.
+// The first call for a session logs its group as a `rollout` event.
+export function makeRollout(plugin, ctx, log = () => {}) {
+  const percent = resolveRollout(ctx.options?.rollout)
+  if (percent === null) return async () => true
+  // ponytail: one small entry per session for the life of the process, evict if it ever shows
+  const groups = new Map()
+  return (sessionID) => {
+    if (typeof sessionID !== 'string') return Promise.resolve(true)
+    if (!groups.has(sessionID)) {
+      groups.set(
+        sessionID,
+        rootSession(ctx, sessionID)
+          // `root: null` tells the reader to leave this session out: a subagent
+          // drawn alone may not be in its parent's group.
+          .catch(() => null)
+          .then((root) => {
+            const on = inRollout(plugin, root ?? sessionID, percent)
+            log('rollout', { sessionID, root, on, percent })
+            return on
+          }),
+      )
+    }
+    return groups.get(sessionID)
   }
 }
