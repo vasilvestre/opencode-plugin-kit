@@ -4,6 +4,8 @@ Shared helpers for the `vasilvestre/opencode-*` plugins. A plugin imports the ki
 so every plugin writes the same JSONL lines to the same file, and one reader can
 aggregate all of them.
 
+Only OpenCode v2 is supported. OpenCode v1 is not.
+
 The package has no dependency. It does two things: it logs, and it turns a plugin
 on for a share of sessions. It does not wrap plugin hooks.
 
